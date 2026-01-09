@@ -1,0 +1,254 @@
+# 安装必要的库
+!pip install transformers torch
+
+# 导入库
+from transformers import pipeline, set_seed
+
+# 加载文本生成 pipeline
+# 我们使用一个较小的模型以便在Colab中快速运行
+generator = pipeline('text-generation', model='gpt2')
+set_seed(42)  # 设置随机种子，保证结果可复现
+
+# 简单文本生成示例
+print("=== 简单文本生成示例 ===")
+prompt = "Artificial intelligence can"
+results = generator(prompt, max_length=50, num_return_sequences=1)
+print(results[0]['generated_text'])
+
+
+
+
+
+# 互动文本生成
+print("\n=== 互动文本生成 ===")
+def interactive_advanced_generator():
+    while True:
+        prompt = input("\n请输入一个文本开头（输入'quit'退出）: ")
+        if prompt.lower() == 'quit':
+            break
+
+        length = input("请输入生成的最大长度（默认100）: ")
+        length = int(length) if length.isdigit() else 100
+
+        num_samples = input("请输入生成的样本数（1-3，默认1）: ")
+        num_samples = int(num_samples) if num_samples.isdigit() and 1 <= int(num_samples) <=3 else 1
+
+        print("\n生成中...")
+        results = generator(
+            prompt,
+            max_length=length,
+            num_return_sequences=num_samples,
+            temperature=0.7,  # 控制随机性，值越小越确定
+            do_sample=True
+        )
+
+        for i, result in enumerate(results):
+            print(f"\n样本 {i+1}:")
+            print(result['generated_text'])
+
+# 运行互动生成器
+interactive_advanced_generator()
+
+
+
+
+例子：
+=== 互动文本生成 ===
+
+请输入一个文本开头（输入'quit'退出）: 牛逼
+请输入生成的最大长度（默认100）: 20
+请输入生成的样本数（1-3，默认1）: 1
+Setting `pad_token_id` to `eos_token_id`:50256 for open-end generation.
+Both `max_new_tokens` (=256) and `max_length`(=20) seem to have been set. `max_new_tokens` will take precedence. Please refer to the documentation for more information. (https://huggingface.co/docs/transformers/main/en/main_classes/text_generation)
+
+生成中...
+
+样本 1:
+牛逼進の刃龍喚士・リエト 寄道の親愛神・サクヤ 審美的転生注射, Zazan 師団長, Colt 帰ってきたサイヤ人, Vegeta 万天の全能神・ゼウス=ヴァース 三橋&伊藤【原作版】 三船東のエース・茂野吾郎 不破圓明流継承者・不破北斗 七代目武装戦線副頭・藤代拓海 七代目武装戦線頭・村田将五 快援隊名刺 忍ギガ満 志村妙 志村新八 呪紋の化身 エキドナロココ クリスタル・パラディン
+
+请输入一个文本开头（输入'quit'退出）: quit
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+# 尝试不同的模型（可选）
+print("\n=== 尝试不同的模型 ===")
+print("让我们试试一个专门用于问答的模型")
+
+# 加载问答模型
+question_answerer = pipeline("question-answering", model="distilbert-base-cased-distilled-squad")
+
+def interactive_qa():
+    context = """
+    语言模型是一种人工智能系统，能够理解和生成人类语言。
+    它们通过分析大量文本数据来学习语言模式和规律。
+    现代语言模型如GPT使用Transformer架构，能够生成连贯的文本并理解上下文。
+    这些模型在聊天机器人、机器翻译、文本摘要等领域有广泛应用。
+    """
+
+    print("\n已知信息:")
+    print(context)
+
+    while True:
+        question = input("\n请输入一个问题（输入'quit'退出）: ")
+        if question.lower() == 'quit':
+            break
+
+        result = question_answerer(question=question, context=context)
+        print(f"答案: {result['answer']}")
+        print(f"置信度: {result['score']:.4f}")
+
+# 运行问答互动
+interactive_qa()
+
+# 安装必要的库
+!pip install transformers torch gradio
+
+# 导入所需库
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import gradio as gr
+import random
+
+# 检查GPU可用性
+device = "cuda" if torch.cuda.is_available() else "cpu"
+print(f"使用设备: {device}")
+
+# 加载**多语言支持的中文生成模型**（解决分词器不兼容问题）
+model_name = "bigscience/bloom-560m"  # 支持多语言，对中文生成友好
+
+print("正在加载模型和分词器...")
+tokenizer = AutoTokenizer.from_pretrained(model_name)
+model = AutoModelForCausalLM.from_pretrained(model_name).to(device)
+
+# 诗歌生成函数（适配新模型）
+def generate_poem(prompt, style, length=100, creativity=0.7):
+    """根据中文提示生成对应风格的中文诗歌"""
+    # 中文风格引导词（明确生成方向）
+    style_guide = {
+        "现代诗": "写一首现代诗，意象灵动，句式自由：\n",
+        "古诗": "写一首五言/七言古诗，押韵工整，意境悠远：\n",
+        "爱情诗": "写一首爱情诗，情感细腻，语言温柔：\n",
+        "自然诗": "写一首自然主题的诗，描绘山河草木，充满生机：\n",
+        "哲理诗": "写一首哲理诗，蕴含人生思考，引人深思：\n"
+    }.get(style, "写一首诗：\n")
+
+    # 构建完整中文提示
+    full_prompt = f"{style_guide}'{prompt}'\n"
+
+    # 编码中文提示（自动适配模型分词器）
+    input_ids = tokenizer.encode(full_prompt, return_tensors="pt").to(device)
+    input_length = len(input_ids[0])  # 记录输入长度，控制生成增量
+
+    # 生成诗歌（优化参数适配中文）
+    with torch.no_grad():
+        output = model.generate(
+            input_ids,
+            max_length=input_length + length,  # 输入长度 + 期望的增量长度
+            num_return_sequences=1,
+            temperature=creativity,          # 创造性（0.3-1.2，越高越天马行空）
+            top_k=30,                        # 采样时保留前30个高概率词
+            top_p=0.9,                       # 累积概率达0.9时停止采样
+            repetition_penalty=1.2,          # 降低重复表述的概率
+            do_sample=True,                  # 启用随机采样（增加多样性）
+            pad_token_id=tokenizer.eos_token_id,  # 填充用的token（自动匹配模型）
+        )
+
+    # 解码并提取诗歌（去除提示前缀）
+    generated_text = tokenizer.decode(output[0], skip_special_tokens=True)
+    poem = generated_text[len(full_prompt):].strip()  # 只保留生成的诗歌部分
+
+    # 兜底逻辑：若生成内容为空，返回提示
+    if not poem:
+        return "抱歉，暂时未生成诗歌~ 可尝试更换主题或调整「创造性」参数。"
+
+    # 格式化诗歌（添加换行，优化排版）
+    return format_poem(poem)
+
+def format_poem(text):
+    """给中文诗歌添加换行，模拟诗歌排版节奏"""
+    if not text:
+        return "诗歌内容为空"
+
+    lines = []
+    current_line = []
+    char_count = 0  # 中文按“字符”计数更自然
+
+    for char in text:
+        current_line.append(char)
+        char_count += 1
+
+        # 每8-12个字符换行（模拟诗歌节奏），或遇到标点时强制换行
+        if char_count >= random.randint(8, 12) or char in ('。', '，', '！', '？', '；', '：'):
+            lines.append("".join(current_line))
+            current_line = []
+            char_count = 0
+
+    # 补充最后一行（若有剩余字符）
+    if current_line:
+        lines.append("".join(current_line))
+
+    return "\n".join(lines)
+
+# 创建Gradio互动界面
+def create_interface():
+    with gr.Blocks(title="AI写诗机器人") as interface:
+        gr.Markdown("# 🎵 AI写诗机器人")
+        gr.Markdown("输入**中文**主题/开头，选择风格，生成中文诗歌～")
+
+        with gr.Row():
+            with gr.Column(scale=1):
+                prompt = gr.Textbox(
+                    label="诗歌主题或开头",
+                    placeholder="例如：夏夜、故乡的云、思念..."
+                )
+                style = gr.Dropdown(
+                    choices=["现代诗", "古诗", "爱情诗", "自然诗", "哲理诗"],
+                    label="诗歌风格",
+                    value="现代诗"
+                )
+                length = gr.Slider(
+                    minimum=50, maximum=300, value=100, step=10,
+                    label="诗歌长度（相对于开头的增量）"
+                )
+                creativity = gr.Slider(
+                    minimum=0.3, maximum=1.2, value=0.7, step=0.1,
+                    label="创造性（值越高，诗句越天马行空）"
+                )
+                generate_btn = gr.Button("生成诗歌", variant="primary")
+
+            with gr.Column(scale=2):
+                output = gr.Textbox(label="生成的诗歌", lines=15)
+
+        # 绑定生成逻辑
+        generate_btn.click(
+            fn=generate_poem,
+            inputs=[prompt, style, length, creativity],
+            outputs=output
+        )
+
+        # 示例案例（一键生成参考）
+        gr.Examples(
+            examples=[
+                ["月光下的湖面", "现代诗", 120, 0.8],
+                ["思念远方的你", "爱情诗", 100, 0.7],
+                ["山间清泉流过石缝", "自然诗", 150, 0.6],
+                ["人生如逆旅", "哲理诗", 130, 0.9]
+            ],
+            inputs=[prompt, style, length, creativity],
+            outputs=output
+        )
+
+    return interface
+
+# 启动界面（share=True可生成公网链接，Colab外也能访问）
+if __name__ == "__main__":
+    print("写诗机器人启动中...")
+    interface = create_interface()
+    interface.launch(share=True)
+
+
+
+写诗机器人启动中...
+Colab notebook detected. To show errors in colab notebook, set debug=True in launch()
+* Running on public URL: https://2cbb8fbf2b64864f95.gradio.live
